@@ -1,0 +1,161 @@
+---
+# ============================================
+# Playbook 2: Setup Kubernetes Master Node and Cluster
+# Covers: Step 5 (Cluster Initialization, CNI, Worker Join)
+# ============================================
+
+- name: Initialize Kubernetes Master Node
+  hosts: master
+  become: yes
+  vars:
+    pod_network_cidr: "192.168.0.0/16"
+
+  tasks:
+    - name: Check if cluster is already initialized
+      stat:
+        path: /etc/kubernetes/admin.conf
+      register: kubeconfig_exists
+
+    - name: Initialize Kubernetes cluster
+      shell: >
+        kubeadm init
+        --pod-network-cidr={{ pod_network_cidr }}
+        --apiserver-advertise-address=192.168.56.10
+        --control-plane-endpoint=192.168.56.10
+      register: kubeadm_init_output
+      when: not kubeconfig_exists.stat.exists
+
+    - name: Create .kube directory for vagrant user
+      file:
+        path: /home/vagrant/.kube
+        state: directory
+        owner: vagrant
+        group: vagrant
+        mode: "0755"
+
+    - name: Copy admin.conf to vagrant user's kubeconfig
+      copy:
+        src: /etc/kubernetes/admin.conf
+        dest: /home/vagrant/.kube/config
+        owner: vagrant
+        group: vagrant
+        mode: "0644"
+        remote_src: yes
+
+    - name: Generate join command for worker nodes
+      shell: kubeadm token create --print-join-command
+      register: join_command_output
+
+    - name: Save join command to local file
+      local_action:
+        module: copy
+        content: "{{ join_command_output.stdout }}"
+        dest: "./join_command.sh"
+        mode: "0755"
+
+    - name: Display join command
+      debug:
+        msg: "Join command: {{ join_command_output.stdout }}"
+
+# ============================================
+# Install CNI Network Plugin
+# ============================================
+- name: Install Calico CNI Plugin
+  hosts: master
+  become: no
+  become_user: vagrant
+
+  tasks:
+    - name: Apply Calico operator
+      shell: kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.26.0/manifests/tigera-operator.yaml
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      ignore_errors: yes
+
+    - name: Apply Calico custom resources
+      shell: kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.26.0/manifests/custom-resources.yaml
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      ignore_errors: yes
+
+    - name: Wait for Calico pods to be ready
+      shell: kubectl get pods -n calico-system --no-headers | grep -v Running | wc -l
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      register: calico_not_ready
+      until: calico_not_ready.stdout == "0"
+      retries: 30
+      delay: 10
+
+    - name: Verify master node is ready
+      shell: kubectl get nodes
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      register: master_status
+
+    - name: Display master node status
+      debug:
+        msg: "{{ master_status.stdout_lines }}"
+
+# ============================================
+# Join Worker Nodes
+# ============================================
+- name: Join Worker Nodes to Cluster
+  hosts: workers
+  become: yes
+
+  tasks:
+    - name: Check if node is already part of cluster
+      stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_conf_exists
+
+    - name: Read join command from file
+      set_fact:
+        join_command: "{{ lookup('file', './join_command.sh') }}"
+      when: not kubelet_conf_exists.stat.exists
+
+    - name: Join worker nodes to cluster
+      shell: "{{ join_command }}"
+      register: join_result
+      when: not kubelet_conf_exists.stat.exists
+
+    - name: Display join result
+      debug:
+        msg: "{{ join_result.stdout_lines }}"
+      when: join_result is defined and join_result.changed
+
+# ============================================
+# Final Verification
+# ============================================
+- name: Verify Complete Cluster Setup
+  hosts: master
+  become: no
+  become_user: vagrant
+
+  tasks:
+    - name: Wait for all nodes to be ready
+      shell: kubectl get nodes --no-headers | grep -v Ready | wc -l
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      register: nodes_not_ready
+      until: nodes_not_ready.stdout == "0"
+      retries: 30
+      delay: 10
+
+    - name: Get final cluster status
+      shell: kubectl get nodes -o wide
+      environment:
+        KUBECONFIG: /home/vagrant/.kube/config
+      register: final_cluster_status
+
+    - name: Display final cluster status
+      debug:
+        msg: "{{ final_cluster_status.stdout_lines }}"
+
+    - name: Final success message
+      debug:
+        msg: |
+          ========================================
+          KUBERNETES CLUSTER SETUP COMPLETE!
+          ========================================
