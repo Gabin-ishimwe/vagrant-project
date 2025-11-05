@@ -22,6 +22,7 @@ Vagrant.configure("2") do |config|
     
     # Sync ansible-configs directory to master node
     vm1.vm.synced_folder "./ansible-configs", "/home/vagrant/ansible-configs"
+    vm1.vm.synced_folder "./k8s-configs", "/home/vagrant/k8s-configs"
     
     vm1.vm.provider "virtualbox" do |vb|
       vb.name = "master-node"
@@ -32,19 +33,6 @@ Vagrant.configure("2") do |config|
     # Provision with shell script
     vm1.vm.provision "shell", path: "provision_control_node.sh"
   end
-
-  # # Define VM2 - Master Node VM
-  # config.vm.define "master-node" do |vm2|
-  #   vm2.vm.hostname = "master-node"
-  #   vm2.vm.network "private_network", ip: "192.168.56.11"
-  #   vm2.vm.network "forwarded_port", guest: 80, host: 8079
-    
-  #   vm2.vm.provider "virtualbox" do |vb|
-  #     vb.name = "master-node"
-  #     vb.memory = "4096"  # 4GB RAM
-  #     vb.cpus = 4 # 4 CPUs
-  #   end
-  # end
 
   # Define VM2 - Worker Node VM
   config.vm.define "worker-vm-1" do |vm2|

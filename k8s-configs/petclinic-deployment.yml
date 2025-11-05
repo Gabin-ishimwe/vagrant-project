@@ -19,11 +19,27 @@ spec:
         image: gishimwe/petclinic:latest
         ports:
         - containerPort: 8080
-        envFrom:
-        - configMapRef:
-            name: petclinic-config
-        - secretRef:
-            name: petclinic-secret
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          valueFrom:
+            secretKeyRef:
+              name: petclinic-secrets
+              key: SPRING_PROFILES_ACTIVE
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: postgres-secrets
+              key: POSTGRES_USER
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-secrets
+              key: POSTGRES_PASSWORD
+        - name: SPRING_DATASOURCE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: postgres-config
+              key: postgres-url
 ---
 apiVersion: v1
 kind: Service
@@ -36,6 +52,6 @@ spec:
   ports:
   - port: 8080
     targetPort: 8080
-    nodePort: 30080
+    nodePort: 30000
   selector:
     app: petclinic

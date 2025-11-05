@@ -4,4 +4,4 @@ metadata:
   name: postgres-config
 data:
   # PostgreSQL Configuration
-  postgres-url: postgres-service
+  postgres-url: jdbc:postgresql://192.168.7.72:5432/petclinic
