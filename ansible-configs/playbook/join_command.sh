@@ -1,0 +1,1 @@
+kubeadm join 192.168.56.10:6443 --token t1nhip.z9ia0vq8tnqjoyoa --discovery-token-ca-cert-hash sha256:625056f4aed1521cfe637f372154d62081e15806e6e92afd17ae14839eb57bf3 
